@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>Control de Gastos | Dashboard Personal</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Desktop -->
+    <aside class="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 3v18h18" />
+            <path d="M7 14l4-4 4 3 5-6" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-title">ControlGastos</span>
+          <span class="brand-sub">PC &amp; Móvil</span>
+        </div>
+      </div>
+
+      <div class="today-pill" title="La fecha de registro para el historial es siempre la del día actual">
+        <span class="dot-live"></span>
+        <span>Hoy: <strong id="sidebar-today">--/--/----</strong></span>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>Panel Central</span>
+        </button>
+        <button class="nav-item" data-view="ingresos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+          <span>Ingresos</span>
+        </button>
+        <button class="nav-item" data-view="egresos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+          <span>Egresos</span>
+          <span class="nav-badge hidden" id="nav-overdue-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="tarjetas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+          <span>Tarjetas</span>
+        </button>
+        <button class="nav-item" data-view="historial">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span>Historial</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-ghost btn-sm btn-full" id="btn-demo-data">Cargar datos de prueba</button>
+        <div class="sidebar-actions-row">
+          <button class="btn btn-outline btn-sm" id="btn-export-json" title="Exportar respaldo JSON">Exportar</button>
+          <label class="btn btn-outline btn-sm file-btn" title="Importar respaldo JSON">
+            Importar
+            <input type="file" id="input-import-json" accept=".json" hidden />
+          </label>
+        </div>
+        <button class="btn btn-ghost btn-sm btn-full text-danger" id="btn-clear-data">Borrar todos los datos</button>
+      </div>
+    </aside>
+
+    <!-- Main Container -->
+    <div class="main-wrap">
+      <!-- Top Bar (PC & Mobile) -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">
+            <span class="brand-title">ControlGastos</span>
+            <span class="mobile-today" id="mobile-today">--/--/----</span>
+          </div>
+          <h1 class="page-title" id="page-title">Panel Central</h1>
+        </div>
+        <div class="topbar-actions">
+          <div class="month-selector-wrap">
+            <label for="global-month-select" class="sr-only">Mes de análisis</label>
+            <input type="month" id="global-month-select" class="input-month" title="Mes para estadísticas y balance" />
+          </div>
+          <button class="icon-btn" id="btn-theme-toggle" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+            <svg id="icon-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+          <button class="icon-btn mobile-only" id="btn-mobile-menu" title="Opciones y respaldo" aria-label="Opciones">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Mobile utility drawer -->
+      <div class="mobile-drawer hidden" id="mobile-drawer">
+        <div class="mobile-drawer-card">
+          <div class="drawer-header">
+            <strong>Respaldo y Opciones</strong>
+            <button class="icon-btn" id="btn-close-drawer" aria-label="Cerrar">&times;</button>
+          </div>
+          <div class="drawer-actions">
+            <button class="btn btn-outline btn-full" id="btn-demo-data-mobile">Cargar datos de prueba</button>
+            <button class="btn btn-outline btn-full" id="btn-export-json-mobile">Exportar respaldo (.json)</button>
+            <label class="btn btn-outline btn-full file-btn">
+              Importar respaldo (.json)
+              <input type="file" id="input-import-json-mobile" accept=".json" hidden />
+            </label>
+            <button class="btn btn-danger-outline btn-full" id="btn-clear-data-mobile">Borrar todos los datos</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Views -->
+      <main class="content">
+        <!-- ==================== PANEL CENTRAL ==================== -->
+        <section class="view active" id="view-dashboard">
+          <!-- KPI Balance Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-income">
+              <div class="kpi-head">
+                <span class="kpi-label">Ingresos del mes</span>
+                <span class="kpi-pill pill-green">+</span>
+              </div>
+              <div class="kpi-value" id="kpi-income">$ 0,00</div>
+              <div class="kpi-sub" id="kpi-income-count">0 movimientos</div>
+            </article>
+
+            <article class="kpi-card kpi-expense">
+              <div class="kpi-head">
+                <span class="kpi-label">Egresos del mes</span>
+                <span class="kpi-pill pill-slate">-</span>
+              </div>
+              <div class="kpi-value" id="kpi-expense">$ 0,00</div>
+              <div class="kpi-sub" id="kpi-expense-breakdown">Fijos: $ 0 · Variables: $ 0</div>
+            </article>
+
+            <article class="kpi-card kpi-balance" id="kpi-balance-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Balance Neto</span>
+                <span class="kpi-pill" id="kpi-balance-badge">Al día</span>
+              </div>
+              <div class="kpi-value" id="kpi-balance">$ 0,00</div>
+              <div class="kpi-sub" id="kpi-savings-rate">Tasa de ahorro: 0%</div>
+            </article>
+
+            <article class="kpi-card kpi-due" id="kpi-due-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Vencimientos Pendientes</span>
+                <span class="kpi-pill pill-red hidden" id="kpi-overdue-pill">0 vencidos</span>
+              </div>
+              <div class="kpi-value" id="kpi-due-total">$ 0,00</div>
+              <div class="kpi-sub" id="kpi-due-summary">0 vencidos · 0 próximos</div>
+            </article>
+          </div>
+
+          <!-- Central Grid: Due Payments + Quick Add + Stats -->
+          <div class="dashboard-main-grid">
+            <!-- Cuadro de Gastos Próximos a Vencer y Vencidos -->
+            <section class="card due-card">
+              <div class="card-header">
+                <div>
+                  <h2>Gastos próximos a vencer y vencidos</h2>
+                  <p class="card-sub">Marcá cada gasto al pagarlo para retirarlo de la lista pendiente</p>
+                </div>
+                <div class="due-counters">
+                  <span class="badge badge-red" id="badge-vencidos">0 vencidos</span>
+                  <span class="badge badge-amber" id="badge-proximos">0 próximos</span>
+                </div>
+              </div>
+              <div id="due-list" class="due-list">
+                <!-- Dynamically populated -->
+              </div>
+            </section>
+
+            <!-- Accesos rápidos de carga -->
+            <section class="card quick-panel">
+              <div class="card-header">
+                <div>
+                  <h2>Carga rápida</h2>
+                  <p class="card-sub">Fecha automática de hoy: <strong class="auto-date-text">--/--/----</strong> (no editable)</p>
+                </div>
+              </div>
+              <div class="quick-tabs" role="tablist">
+                <button class="quick-tab active" data-quick="ingreso">Ingreso</button>
+                <button class="quick-tab" data-quick="fijo">Gasto Fijo</button>
+                <button class="quick-tab" data-quick="variable">Gasto Variable</button>
+              </div>
+
+              <!-- Quick Ingreso -->
+              <form id="quick-form-ingreso" class="quick-form active">
+                <div class="form-group">
+                  <label for="q-ing-desc">Descripción</label>
+                  <input type="text" id="q-ing-desc" placeholder="Ej: Sueldo, Freelance, Venta..." required />
+                </div>
+                <div class="form-group">
+                  <label for="q-ing-val">Valor ($)</label>
+                  <input type="number" id="q-ing-val" step="0.01" min="0.01" placeholder="0.00" required />
+                </div>
+                <button type="submit" class="btn btn-success btn-full">Registrar Ingreso</button>
+              </form>
+
+              <!-- Quick Variable -->
+              <form id="quick-form-variable" class="quick-form">
+                <div class="form-group">
+                  <label for="q-var-desc">Descripción</label>
+                  <input type="text" id="q-var-desc" placeholder="Ej: Supermercado, Café, Nafta..." required />
+                </div>
+                <div class="form-group">
+                  <label for="q-var-val">Valor ($)</label>
+                  <input type="number" id="q-var-val" step="0.01" min="0.01" placeholder="0.00" required />
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Registrar Gasto Variable</button>
+              </form>
+
+              <!-- Quick Fijo -->
+              <form id="quick-form-fijo" class="quick-form">
+                <div class="form-group">
+                  <label for="q-fijo-desc">Descripción (lista desplegable)</label>
+                  <select id="q-fijo-desc" required></select>
+                </div>
+                <div class="form-row-2">
+                  <div class="form-group">
+                    <label for="q-fijo-val">Valor ($)</label>
+                    <input type="number" id="q-fijo-val" step="0.01" min="0.01" placeholder="0.00" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="q-fijo-due">Vencimiento</label>
+                    <input type="date" id="q-fijo-due" required />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Registrar Gasto Fijo</button>
+              </form>
+            </section>
+          </div>
+
+          <!-- Estadísticas Mensuales -->
+          <section class="stats-section">
+            <div class="section-head">
+              <h2>Estadísticas Mensuales</h2>
+              <span class="muted" id="stats-month-label">Mes actual</span>
+            </div>
+
+            <div class="charts-grid">
+              <article class="card chart-card chart-wide">
+                <div class="card-header">
+                  <div>
+                    <h3>Ingresos vs. Egresos (últimos 6 meses)</h3>
+                    <p class="card-sub">Comparación mensual de flujo de dinero</p>
+                  </div>
+                </div>
+                <div class="chart-box">
+                  <canvas id="chart-monthly-bar"></canvas>
+                </div>
+                <div class="chart-legend" id="legend-monthly-bar"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-header">
+                  <div>
+                    <h3>Composición de Egresos</h3>
+                    <p class="card-sub">Fijos pagados, fijos pendientes y variables</p>
+                  </div>
+                </div>
+                <div class="chart-box chart-box-donut">
+                  <canvas id="chart-expense-donut"></canvas>
+                </div>
+                <div class="chart-legend" id="legend-expense-donut"></div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-header">
+                  <div>
+                    <h3>Evolución del Balance</h3>
+                    <p class="card-sub">Tendencia mensual del saldo neto</p>
+                  </div>
+                </div>
+                <div class="chart-box">
+                  <canvas id="chart-balance-line"></canvas>
+                </div>
+              </article>
+
+              <article class="card chart-card">
+                <div class="card-header">
+                  <div>
+                    <h3>Indicadores del Mes</h3>
+                    <p class="card-sub">Métricas clave del período seleccionado</p>
+                  </div>
+                </div>
+                <div class="metrics-list" id="monthly-metrics-list">
+                  <!-- Populated dynamically -->
+                </div>
+              </article>
+            </div>
+
+            <!-- Resumen por Categorías (Tarjetas) en Panel Central -->
+            <article class="card" id="dashboard-card-summary" style="margin-top:1.25rem;">
+              <div class="card-header">
+                <div>
+                  <h3>Resumen por Categorías (Tarjetas)</h3>
+                  <p class="card-sub">Distribución del gasto en tarjetas del período seleccionado</p>
+                </div>
+                <div class="card-filter-row">
+                  <select id="dash-card-month" class="select-sm"><option value="">Sin resúmenes</option></select>
+                  <select id="dash-card-brand" class="select-sm"><option value="ALL">Todas las tarjetas</option></select>
+                </div>
+              </div>
+              <div class="card-kpi-strip" id="dash-card-kpi-strip">
+                <div><span class="muted">Total Tarjeta</span><strong id="dash-card-total">$ 0,00</strong></div>
+                <div><span class="muted">Vs. Mes Anterior</span><strong id="dash-card-mom">--</strong></div>
+                <div><span class="muted">Consumos</span><strong id="dash-card-count">0</strong></div>
+              </div>
+              <div class="card-category-split" id="dash-card-body">
+                <div class="chart-box chart-box-donut"><canvas id="chart-dash-card-donut"></canvas></div>
+                <div class="category-bars" id="dash-card-category-list"><div class="empty-state">Subí un resumen de tarjeta para ver las categorías aquí.</div></div>
+              </div>
+            </article>
+          </section>
+        </section>
+
+        <!-- ==================== MÓDULO DE INGRESOS ==================== -->
+        <section class="view" id="view-ingresos">
+          <div class="module-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Cargar Nuevo Ingreso</h2>
+                  <p class="card-sub">Registrá tus ingresos de forma rápida</p>
+                </div>
+              </div>
+              <form id="form-ingreso" class="stack-form">
+                <div class="readonly-date-box">
+                  <span>Fecha para el historial (automática del día):</span>
+                  <strong class="auto-date-text">--/--/----</strong>
+                </div>
+                <div class="form-group">
+                  <label for="ing-desc">Descripción</label>
+                  <input type="text" id="ing-desc" placeholder="Ej: Sueldo mensual, Honorarios, Venta..." required />
+                </div>
+                <div class="form-group">
+                  <label for="ing-val">Valor ($)</label>
+                  <input type="number" id="ing-val" step="0.01" min="0.01" placeholder="0.00" required />
+                </div>
+                <button type="submit" class="btn btn-success btn-full">Guardar Ingreso</button>
+              </form>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Ingresos Registrados</h2>
+                  <p class="card-sub" id="ingresos-list-sub">Total del mes: $ 0,00</p>
+                </div>
+              </div>
+              <div class="list-container" id="ingresos-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================== MÓDULO DE EGRESOS ==================== -->
+        <section class="view" id="view-egresos">
+          <div class="egresos-tabs">
+            <button class="seg-btn active" data-egreso-tab="fijos">Gastos Fijos</button>
+            <button class="seg-btn" data-egreso-tab="variables">Gastos Variables</button>
+          </div>
+
+          <!-- Gastos Fijos -->
+          <div class="egreso-panel active" id="panel-fijos">
+            <div class="module-grid">
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Cargar Gasto Fijo</h2>
+                    <p class="card-sub">Seleccioná de la lista desplegable o agregá nuevas descripciones</p>
+                  </div>
+                </div>
+                <form id="form-fijo" class="stack-form">
+                  <div class="readonly-date-box">
+                    <span>Fecha de carga en historial (automática del día):</span>
+                    <strong class="auto-date-text">--/--/----</strong>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="fijo-desc-select">Descripción (Lista desplegable)</label>
+                    <select id="fijo-desc-select" required></select>
+                  </div>
+
+                  <!-- Administrar lista desplegable -->
+                  <div class="inline-catalog-box">
+                    <label for="new-fixed-desc">Agregar nueva descripción a la lista desplegable</label>
+                    <div class="inline-add-row">
+                      <input type="text" id="new-fixed-desc" placeholder="Ej: Gimnasio, Netflix, Patente..." />
+                      <button type="button" class="btn btn-outline" id="btn-add-fixed-desc">Agregar</button>
+                    </div>
+                    <div class="catalog-chips" id="fixed-catalog-chips"></div>
+                  </div>
+
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label for="fijo-val">Valor ($)</label>
+                      <input type="number" id="fijo-val" step="0.01" min="0.01" placeholder="0.00" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="fijo-due">Fecha de Vencimiento</label>
+                      <input type="date" id="fijo-due" required />
+                    </div>
+                  </div>
+
+                  <label class="checkbox-row">
+                    <input type="checkbox" id="fijo-already-paid" />
+                    <span>Ya está pagado (si no lo marcás, aparecerá en Próximos a vencer)</span>
+                  </label>
+
+                  <button type="submit" class="btn btn-primary btn-full">Guardar Gasto Fijo</button>
+                </form>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Listado de Gastos Fijos</h2>
+                    <p class="card-sub" id="fijos-list-sub">0 pendientes · 0 pagados</p>
+                  </div>
+                </div>
+                <div class="list-container" id="fijos-list"></div>
+              </article>
+            </div>
+          </div>
+
+          <!-- Gastos Variables -->
+          <div class="egreso-panel" id="panel-variables">
+            <div class="module-grid">
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Cargar Gasto Variable</h2>
+                    <p class="card-sub">Compras diarias y consumos eventuales</p>
+                  </div>
+                </div>
+                <form id="form-variable" class="stack-form">
+                  <div class="readonly-date-box">
+                    <span>Fecha para el historial (automática del día):</span>
+                    <strong class="auto-date-text">--/--/----</strong>
+                  </div>
+                  <div class="form-group">
+                    <label for="var-desc">Descripción</label>
+                    <input type="text" id="var-desc" placeholder="Ej: Supermercado, Farmacia, Salida, Taxi..." required />
+                  </div>
+                  <div class="form-group">
+                    <label for="var-val">Valor ($)</label>
+                    <input type="number" id="var-val" step="0.01" min="0.01" placeholder="0.00" required />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-full">Guardar Gasto Variable</button>
+                </form>
+              </article>
+
+              <article class="card">
+                <div class="card-header">
+                  <div>
+                    <h2>Gastos Variables Registrados</h2>
+                    <p class="card-sub" id="variables-list-sub">Total del mes: $ 0,00</p>
+                  </div>
+                </div>
+                <div class="list-container" id="variables-list"></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== MÓDULO DE TARJETAS ==================== -->
+        <section class="view" id="view-tarjetas">
+          <div class="cards-top-grid">
+            <!-- Subir resumen -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Subir Resumen de Tarjeta</h2>
+                  <p class="card-sub">Cargá archivos CSV, TXT o PDF (o pegá el texto del resumen) para categorizar y comparar</p>
+                </div>
+              </div>
+
+              <div class="upload-meta-row">
+                <div class="form-group">
+                  <label for="card-name-input">Tarjeta</label>
+                  <select id="card-name-input"></select>
+                </div>
+                <div class="form-group">
+                  <label for="card-month-input">Período del resumen</label>
+                  <input type="month" id="card-month-input" />
+                </div>
+              </div>
+
+              <div class="inline-catalog-box" style="margin-bottom:0.85rem;">
+                <label for="new-card-name">Editar lista desplegable de tarjetas</label>
+                <div class="inline-add-row">
+                  <input type="text" id="new-card-name" placeholder="Ej: Visa Santander, Mastercard Galicia..." />
+                  <button type="button" class="btn btn-outline" id="btn-add-card-name">Agregar</button>
+                </div>
+                <div class="catalog-chips" id="card-catalog-chips"></div>
+              </div>
+
+              <div class="upload-dropzone" id="card-dropzone">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <p><strong>Arrastrá tu resumen aquí</strong> o seleccioná un archivo</p>
+                <span class="muted">Soporta .CSV, .TXT, .TSV y .PDF (texto)</span>
+                <label class="btn btn-primary btn-sm file-btn">
+                  Elegir archivo
+                  <input type="file" id="card-file-input" accept=".csv,.txt,.tsv,.pdf" hidden />
+                </label>
+              </div>
+
+              <details class="paste-details">
+                <summary>O pegar texto del resumen manualmente</summary>
+                <div class="stack-form" style="margin-top:0.75rem;">
+                  <textarea id="card-paste-textarea" rows="5" placeholder="Ejemplo:&#10;05/11/2026 COTO SUPERMERCADO 45200.50&#10;08/11/2026 YPF ESTACION 32000&#10;12/11/2026 NETFLIX.COM 12900"></textarea>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-parse-paste">Analizar texto pegado</button>
+                </div>
+              </details>
+
+              <div class="card-helper-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-download-sample-csv">Descargar CSV ejemplo</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-load-sample-cards">Cargar 3 meses de ejemplo</button>
+              </div>
+
+              <!-- Preview before saving -->
+              <div class="import-preview hidden" id="card-import-preview">
+                <div class="preview-head">
+                  <strong id="preview-summary-text">0 consumos detectados</strong>
+                  <div class="preview-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-cancel-import">Cancelar</button>
+                    <button type="button" class="btn btn-success btn-sm" id="btn-confirm-import">Guardar Resumen</button>
+                  </div>
+                </div>
+                <div class="preview-table-wrap">
+                  <table class="mini-table">
+                    <thead>
+                      <tr>
+                        <th>Fecha</th>
+                        <th>Comercio / Detalle</th>
+                        <th>Categoría</th>
+                        <th class="text-right">Monto</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="preview-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </article>
+
+            <!-- Resúmenes cargados & Resumen por Categorías -->
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Resumen por Categorías</h2>
+                  <p class="card-sub">Distribución de gastos del período seleccionado</p>
+                </div>
+                <div class="card-filter-row">
+                  <select id="card-analysis-month" class="select-sm"></select>
+                  <select id="card-analysis-brand" class="select-sm">
+                    <option value="ALL">Todas las tarjetas</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="card-kpi-strip" id="card-kpi-strip">
+                <div>
+                  <span class="muted">Total Tarjeta</span>
+                  <strong id="card-total-month">$ 0,00</strong>
+                </div>
+                <div>
+                  <span class="muted">Vs. Mes Anterior</span>
+                  <strong id="card-mom-diff">--</strong>
+                </div>
+                <div>
+                  <span class="muted">Consumos</span>
+                  <strong id="card-tx-count">0</strong>
+                </div>
+              </div>
+
+              <div class="card-category-split">
+                <div class="chart-box chart-box-donut">
+                  <canvas id="chart-card-categories"></canvas>
+                </div>
+                <div class="category-bars" id="card-category-list"></div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Comparaciones con meses anteriores -->
+          <div class="charts-grid" style="margin-top:1.25rem;">
+            <article class="card chart-card">
+              <div class="card-header">
+                <div>
+                  <h3>Comparación por Categoría vs. Mes Anterior</h3>
+                  <p class="card-sub" id="card-comp-sub">Mes actual vs mes previo</p>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-card-comparison"></canvas>
+              </div>
+              <div class="chart-legend" id="legend-card-comparison"></div>
+            </article>
+
+            <article class="card chart-card">
+              <div class="card-header">
+                <div>
+                  <h3>Evolución Mensual de Tarjetas</h3>
+                  <p class="card-sub">Total gastado en resúmenes cargados</p>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-card-trend"></canvas>
+              </div>
+            </article>
+          </div>
+
+          <!-- Tabla comparativa detallada -->
+          <article class="card" style="margin-top:1.25rem;">
+            <div class="card-header">
+              <div>
+                <h3>Detalle Comparativo por Categorías</h3>
+                <p class="card-sub">Variación en monto y porcentaje respecto al mes anterior</p>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Categoría</th>
+                    <th class="text-right">Mes Anterior</th>
+                    <th class="text-right">Mes Seleccionado</th>
+                    <th class="text-right">Diferencia</th>
+                    <th class="text-right">Variación %</th>
+                  </tr>
+                </thead>
+                <tbody id="card-comparison-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- Movimientos de tarjeta editables + Resúmenes guardados -->
+          <div class="cards-bottom-grid" style="margin-top:1.25rem;">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Consumos del Período (Recategorizables)</h3>
+                  <p class="card-sub">Podés ajustar la categoría de cualquier movimiento</p>
+                </div>
+                <select id="card-tx-cat-filter" class="select-sm">
+                  <option value="ALL">Todas las categorías</option>
+                </select>
+              </div>
+              <div class="table-responsive table-scroll">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Comercio</th>
+                      <th>Tarjeta</th>
+                      <th>Categoría</th>
+                      <th class="text-right">Monto</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="card-tx-tbody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Resúmenes Guardados</h3>
+                  <p class="card-sub">Archivos importados</p>
+                </div>
+              </div>
+              <div id="saved-statements-list" class="list-container"></div>
+            </article>
+          </div>
+
+          <!-- Editar Categorías de Tarjetas -->
+          <article class="card" style="margin-top:1.25rem;">
+            <div class="card-header">
+              <div>
+                <h3>Editar Categorías de Tarjetas</h3>
+                <p class="card-sub">Agregá, renombrá o eliminá las categorías usadas para clasificar consumos</p>
+              </div>
+            </div>
+            <div class="inline-catalog-box" style="margin-bottom:0;">
+              <label for="new-card-category">Nueva categoría</label>
+              <div class="inline-add-row">
+                <input type="text" id="new-card-category" placeholder="Ej: Educación, Mascota, Entretenimiento..." />
+                <button type="button" class="btn btn-outline" id="btn-add-card-category">Agregar</button>
+              </div>
+              <div class="catalog-chips" id="card-category-chips"></div>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================== HISTORIAL GENERAL ==================== -->
+        <section class="view" id="view-historial">
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Historial Completo de Movimientos</h2>
+                <p class="card-sub">Todos los registros conservan automáticamente la fecha del día en que fueron cargados</p>
+              </div>
+              <div class="history-filters">
+                <input type="search" id="history-search" placeholder="Buscar descripción..." class="input-sm" />
+                <select id="history-type-filter" class="select-sm">
+                  <option value="ALL">Todos los tipos</option>
+                  <option value="ingreso">Ingresos</option>
+                  <option value="fijo">Gastos Fijos</option>
+                  <option value="variable">Gastos Variables</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha Registro</th>
+                    <th>Tipo</th>
+                    <th>Descripción</th>
+                    <th>Vencimiento / Estado</th>
+                    <th class="text-right">Valor</th>
+                    <th class="text-right">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <!-- Bottom Navigation (Mobile) -->
+    <nav class="bottom-nav" aria-label="Navegación móvil">
+      <button class="bottom-nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>Inicio</span>
+      </button>
+      <button class="bottom-nav-item" data-view="ingresos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+        <span>Ingresos</span>
+      </button>
+      <button class="bottom-nav-item" data-view="egresos">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M19 12l-7 7-7-7"/></svg>
+        <span>Egresos</span>
+        <span class="mobile-dot hidden" id="mobile-overdue-dot"></span>
+      </button>
+      <button class="bottom-nav-item" data-view="tarjetas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+        <span>Tarjetas</span>
+      </button>
+      <button class="bottom-nav-item" data-view="historial">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        <span>Historial</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal Editar Movimiento -->
+  <div class="modal-backdrop hidden" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <strong id="edit-modal-title">Editar Movimiento</strong>
+        <button type="button" class="icon-btn" id="btn-close-edit-modal" aria-label="Cerrar">&times;</button>
+      </div>
+      <form id="form-edit-movement" class="stack-form">
+        <div class="readonly-date-box">
+          <span>Fecha de registro (automática):</span>
+          <strong id="edit-reg-date">--/--/----</strong>
+        </div>
+
+        <div class="form-group" id="edit-desc-text-wrap">
+          <label for="edit-desc-input">Descripción</label>
+          <input type="text" id="edit-desc-input" required />
+        </div>
+
+        <div class="form-group hidden" id="edit-desc-select-wrap">
+          <label for="edit-desc-select">Descripción (Lista desplegable)</label>
+          <select id="edit-desc-select"></select>
+        </div>
+
+        <div class="form-row-2" id="edit-values-row">
+          <div class="form-group">
+            <label for="edit-amount">Valor ($)</label>
+            <input type="number" id="edit-amount" step="0.01" min="0.01" required />
+          </div>
+          <div class="form-group hidden" id="edit-due-wrap">
+            <label for="edit-due-date">Fecha de Vencimiento</label>
+            <input type="date" id="edit-due-date" />
+          </div>
+        </div>
+
+        <div class="preview-actions" style="justify-content:flex-end;margin-top:0.25rem;">
+          <button type="button" class="btn btn-outline" id="btn-cancel-edit-modal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script defer src="storage.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="cards.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
