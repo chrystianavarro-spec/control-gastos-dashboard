@@ -1,0 +1,18 @@
+{
+  "name": "controlgastos",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "control-gastos-db",
+      "database_id": "227d5fe7-b1ad-42a8-af70-748242c1fe64"
+    }
+  ],
+  "observability": { "enabled": true }
+}
