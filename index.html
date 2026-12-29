@@ -55,6 +55,7 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button class="btn btn-outline btn-sm btn-full" id="btn-cloud-sync-sidebar">Sincronizar nube</button>
         <button class="btn btn-ghost btn-sm btn-full" id="btn-demo-data">Cargar datos de prueba</button>
         <div class="sidebar-actions-row">
           <button class="btn btn-outline btn-sm" id="btn-export-json" title="Exportar respaldo JSON">Exportar</button>
@@ -79,6 +80,10 @@
           <h1 class="page-title" id="page-title">Panel Central</h1>
         </div>
         <div class="topbar-actions">
+          <button class="sync-pill" id="btn-cloud-sync" type="button" title="Sincronización en la nube (PC y celular)">
+            <span class="sync-dot" id="sync-status-dot"></span>
+            <span id="sync-status-label">Solo local</span>
+          </button>
           <div class="month-selector-wrap">
             <label for="global-month-select" class="sr-only">Mes de análisis</label>
             <input type="month" id="global-month-select" class="input-month" title="Mes para estadísticas y balance" />
@@ -104,6 +109,7 @@
             <button class="icon-btn" id="btn-close-drawer" aria-label="Cerrar">&times;</button>
           </div>
           <div class="drawer-actions">
+            <button class="btn btn-primary btn-full" id="btn-cloud-sync-mobile">Sincronizar con la nube</button>
             <button class="btn btn-outline btn-full" id="btn-demo-data-mobile">Cargar datos de prueba</button>
             <button class="btn btn-outline btn-full" id="btn-export-json-mobile">Exportar respaldo (.json)</button>
             <label class="btn btn-outline btn-full file-btn">
@@ -805,6 +811,51 @@
           <button type="submit" class="btn btn-primary">Guardar Cambios</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Sincronización en la Nube -->
+  <div class="modal-backdrop hidden" id="sync-modal" role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div class="modal-card">
+      <div class="drawer-header">
+        <strong id="sync-modal-title">Sincronización en la Nube (Cloudflare)</strong>
+        <button type="button" class="icon-btn" id="btn-close-sync-modal" aria-label="Cerrar">&times;</button>
+      </div>
+      <div class="stack-form">
+        <p class="card-sub" style="margin:0;">
+          Usá la misma <strong>Clave de Sincronización</strong> en tu PC y en tu celular para mantener tus datos compartidos automáticamente.
+        </p>
+
+        <div class="readonly-date-box" id="sync-info-box">
+          <span id="sync-modal-state-text">Estado: Solo local</span>
+          <strong id="sync-modal-time-text">-</strong>
+        </div>
+
+        <form id="form-cloud-sync" class="stack-form">
+          <div class="form-group">
+            <label for="sync-key-input">Clave de Sincronización (mínimo 8 caracteres)</label>
+            <div class="inline-add-row">
+              <input type="text" id="sync-key-input" minlength="8" autocomplete="off" placeholder="Ej: tocá Generar o escribí tu clave" required />
+              <button type="button" class="btn btn-outline btn-sm" id="btn-generate-sync-key">Generar</button>
+            </div>
+          </div>
+
+          <details class="paste-details" id="sync-advanced-details">
+            <summary>Configuración avanzada (URL del Worker)</summary>
+            <div class="form-group" style="margin-top:0.6rem;">
+              <label for="sync-api-url-input">URL base de Cloudflare Worker</label>
+              <input type="url" id="sync-api-url-input" placeholder="https://control-gastos-dashboard.tu-subdominio.workers.dev" />
+            </div>
+          </details>
+
+          <div class="preview-actions" style="flex-wrap:wrap;justify-content:flex-end;">
+            <button type="button" class="btn btn-outline btn-sm hidden" id="btn-sync-disconnect">Desconectar</button>
+            <button type="button" class="btn btn-outline btn-sm hidden" id="btn-copy-sync-link">Copiar link celular</button>
+            <button type="button" class="btn btn-outline btn-sm hidden" id="btn-sync-now">Sincronizar ahora</button>
+            <button type="submit" class="btn btn-primary" id="btn-sync-connect">Conectar y Sincronizar</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
 

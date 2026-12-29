@@ -292,6 +292,74 @@ textarea {
   gap: 0.6rem;
 }
 
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-radius: 999px;
+  padding: 0.34rem 0.72rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 34px;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.sync-pill:hover {
+  border-color: var(--primary);
+  color: var(--text);
+}
+
+.sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.sync-pill.is-synced {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.sync-pill.is-synced .sync-dot {
+  background: var(--success);
+}
+
+.sync-pill.is-syncing {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.sync-pill.is-syncing .sync-dot {
+  background: var(--primary);
+}
+
+.sync-pill.is-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.sync-pill.is-error .sync-dot {
+  background: var(--danger);
+}
+
+@media (max-width: 540px) {
+  .sync-pill #sync-status-label {
+    display: none;
+  }
+  .sync-pill {
+    padding: 0.34rem 0.55rem;
+  }
+}
+
 .input-month {
   background: var(--surface-2);
   border: 1px solid var(--border);

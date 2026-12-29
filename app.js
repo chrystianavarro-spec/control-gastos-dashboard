@@ -1,7 +1,23 @@
 (function () {
   'use strict';
 
-  const S = window.ExpenseStore;
+  const RawStore = window.ExpenseStore;
+  let suppressSyncPush = false;
+  let syncConfig = RawStore.loadSyncConfig();
+  let syncRuntimeStatus = syncConfig.enabled ? 'syncing' : 'local';
+  let syncTimer = null;
+  let syncInFlight = false;
+  let lastPullAt = 0;
+
+  const S = {
+    ...RawStore,
+    saveState(st) {
+      RawStore.saveState(st);
+      if (!suppressSyncPush && syncConfig.enabled) {
+        scheduleCloudPush();
+      }
+    }
+  };
   const C = window.ExpenseCharts;
   const Cards = window.CardAnalyzer;
 
@@ -66,11 +82,17 @@
     }, 4500);
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme, skipSync = false) {
     const t = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', t);
     state.theme = t;
-    S.saveState(state);
+    if (skipSync) {
+      suppressSyncPush = true;
+      S.saveState(state);
+      suppressSyncPush = false;
+    } else {
+      S.saveState(state);
+    }
     renderActiveCharts();
   }
 
@@ -1726,6 +1748,350 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(renderActiveCharts, 140);
     });
+
+    // Cloud Sync Modal & Actions
+    $('btn-cloud-sync').addEventListener('click', openSyncModal);
+    $('btn-cloud-sync-sidebar').addEventListener('click', openSyncModal);
+    $('btn-cloud-sync-mobile').addEventListener('click', () => {
+      $('mobile-drawer').classList.add('hidden');
+      openSyncModal();
+    });
+    $('btn-close-sync-modal').addEventListener('click', closeSyncModal);
+    $('sync-modal').addEventListener('click', (e) => {
+      if (e.target === $('sync-modal')) closeSyncModal();
+    });
+    $('btn-generate-sync-key').addEventListener('click', () => {
+      $('sync-key-input').value = S.generateSyncKey();
+    });
+    $('form-cloud-sync').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = ($('sync-key-input').value || '').trim();
+      const apiBase = ($('sync-api-url-input').value || '').trim();
+      await connectAndSyncCloud(key, apiBase);
+    });
+    $('btn-sync-now').addEventListener('click', async () => {
+      await syncNowManual();
+    });
+    $('btn-copy-sync-link').addEventListener('click', copyMobileSyncLink);
+    $('btn-sync-disconnect').addEventListener('click', disconnectCloudSync);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && syncConfig.enabled && !syncInFlight) {
+        if (Date.now() - lastPullAt > 5000) {
+          pullFromCloud(true);
+        }
+      }
+    });
+  }
+
+  // ==================== CLOUD SYNC ====================
+  function updateSyncStatusUI() {
+    const pill = $('btn-cloud-sync');
+    const label = $('sync-status-label');
+    if (pill && label) {
+      pill.classList.remove('is-synced', 'is-syncing', 'is-error');
+      if (!syncConfig.enabled) {
+        label.textContent = 'Solo local';
+      } else if (syncRuntimeStatus === 'syncing') {
+        pill.classList.add('is-syncing');
+        label.textContent = 'Sincronizando...';
+      } else if (syncRuntimeStatus === 'error') {
+        pill.classList.add('is-error');
+        label.textContent = 'Error nube';
+      } else {
+        pill.classList.add('is-synced');
+        label.textContent = 'Nube activa';
+      }
+    }
+
+    const modalState = $('sync-modal-state-text');
+    const modalTime = $('sync-modal-time-text');
+    if (modalState && modalTime) {
+      if (!syncConfig.enabled) {
+        modalState.textContent = 'Estado: Solo local (sin sincronizar)';
+        modalTime.textContent = '-';
+      } else if (syncRuntimeStatus === 'error') {
+        modalState.textContent = 'Estado: Sin conexión (guardado local activo)';
+        modalTime.textContent = syncConfig.lastSyncedAt
+          ? new Date(syncConfig.lastSyncedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+          : '-';
+      } else {
+        modalState.textContent = `Estado: Conectado (v${syncConfig.lastVersion || 0})`;
+        modalTime.textContent = syncConfig.lastSyncedAt
+          ? new Date(syncConfig.lastSyncedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+          : 'Ahora';
+      }
+    }
+
+    const hasSession = Boolean(syncConfig.enabled && syncConfig.syncKey);
+    $('btn-sync-disconnect').classList.toggle('hidden', !hasSession);
+    $('btn-copy-sync-link').classList.toggle('hidden', !hasSession);
+    $('btn-sync-now').classList.toggle('hidden', !hasSession);
+  }
+
+  function openSyncModal() {
+    $('sync-key-input').value = syncConfig.syncKey || '';
+    $('sync-api-url-input').value = syncConfig.apiBase || S.DEFAULT_CLOUD_API_BASE || '';
+    const apiUrl = S.resolveSyncApiUrl(syncConfig);
+    if (!apiUrl) $('sync-advanced-details').open = true;
+    updateSyncStatusUI();
+    $('sync-modal').classList.remove('hidden');
+  }
+
+  function closeSyncModal() {
+    $('sync-modal').classList.add('hidden');
+  }
+
+  function applyRemoteState(remoteData, version, updatedAt) {
+    suppressSyncPush = true;
+    try {
+      state = S.normalizeState(remoteData);
+      S.saveState(state);
+      applyTheme(state.theme, true);
+      renderAll();
+    } finally {
+      suppressSyncPush = false;
+    }
+    syncConfig.lastVersion = Number(version || 0);
+    syncConfig.lastSyncedAt = updatedAt || new Date().toISOString();
+    S.saveSyncConfig(syncConfig);
+  }
+
+  function scheduleCloudPush() {
+    if (!syncConfig.enabled) return;
+    if (!S.resolveSyncApiUrl(syncConfig)) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      pushToCloud(false);
+    }, 600);
+  }
+
+  async function pushToCloud(forceOverwrite) {
+    const apiUrl = S.resolveSyncApiUrl(syncConfig);
+    if (!syncConfig.enabled || !syncConfig.syncKey || !apiUrl) return false;
+    if (syncInFlight) return false;
+
+    syncInFlight = true;
+    syncRuntimeStatus = 'syncing';
+    updateSyncStatusUI();
+
+    try {
+      const resp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sync-Key': syncConfig.syncKey
+        },
+        body: JSON.stringify({
+          data: state,
+          baseVersion: syncConfig.lastVersion || 0,
+          force: Boolean(forceOverwrite)
+        })
+      });
+
+      const body = await resp.json().catch(() => ({}));
+      if (resp.status === 409 && body.serverData) {
+        const merged = S.mergeStates(state, body.serverData);
+        suppressSyncPush = true;
+        state = merged;
+        S.saveState(state);
+        suppressSyncPush = false;
+        renderAll();
+
+        const retry = await fetch(apiUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sync-Key': syncConfig.syncKey
+          },
+          body: JSON.stringify({
+            data: state,
+            baseVersion: body.serverVersion || 0,
+            force: false
+          })
+        });
+        const retryBody = await retry.json().catch(() => ({}));
+        if (!retry.ok) throw new Error(retryBody.error || 'Error de conflicto al sincronizar');
+        syncConfig.lastVersion = Number(retryBody.version || 1);
+        syncConfig.lastSyncedAt = retryBody.updatedAt || new Date().toISOString();
+        S.saveSyncConfig(syncConfig);
+        syncRuntimeStatus = 'synced';
+        updateSyncStatusUI();
+        return true;
+      }
+
+      if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+      syncConfig.lastVersion = Number(body.version || 1);
+      syncConfig.lastSyncedAt = body.updatedAt || new Date().toISOString();
+      S.saveSyncConfig(syncConfig);
+      syncRuntimeStatus = 'synced';
+      updateSyncStatusUI();
+      return true;
+    } catch (err) {
+      syncRuntimeStatus = 'error';
+      updateSyncStatusUI();
+      return false;
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  async function pullFromCloud(silent = false) {
+    const apiUrl = S.resolveSyncApiUrl(syncConfig);
+    if (!syncConfig.enabled || !syncConfig.syncKey || !apiUrl) return false;
+    if (syncInFlight) return false;
+
+    syncInFlight = true;
+    syncRuntimeStatus = 'syncing';
+    updateSyncStatusUI();
+
+    try {
+      const resp = await fetch(apiUrl, {
+        method: 'GET',
+        headers: { 'X-Sync-Key': syncConfig.syncKey }
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+
+      lastPullAt = Date.now();
+      if (body.exists && body.data) {
+        const serverVer = Number(body.version || 0);
+        if (serverVer > (syncConfig.lastVersion || 0)) {
+          applyRemoteState(body.data, serverVer, body.updatedAt);
+          if (!silent) showToast('Datos actualizados desde la nube');
+        } else {
+          syncConfig.lastSyncedAt = body.updatedAt || syncConfig.lastSyncedAt || new Date().toISOString();
+          S.saveSyncConfig(syncConfig);
+        }
+      } else if (S.hasAnyUserData(state)) {
+        syncInFlight = false;
+        await pushToCloud(false);
+        return true;
+      }
+
+      syncRuntimeStatus = 'synced';
+      updateSyncStatusUI();
+      return true;
+    } catch (err) {
+      syncRuntimeStatus = 'error';
+      updateSyncStatusUI();
+      if (!silent) showToast(`No se pudo sincronizar: ${err.message}`);
+      return false;
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  async function connectAndSyncCloud(rawKey, rawApiBase) {
+    const key = String(rawKey || '').trim();
+    if (key.length < 8) {
+      showToast('La clave debe tener al menos 8 caracteres');
+      return;
+    }
+    const wasSameKey = syncConfig.enabled && syncConfig.syncKey === key;
+    syncConfig = {
+      enabled: true,
+      syncKey: key,
+      apiBase: String(rawApiBase || '').trim(),
+      lastVersion: wasSameKey ? syncConfig.lastVersion : 0,
+      lastSyncedAt: wasSameKey ? syncConfig.lastSyncedAt : null
+    };
+    const apiUrl = S.resolveSyncApiUrl(syncConfig);
+    if (!apiUrl) {
+      syncConfig.enabled = false;
+      S.saveSyncConfig(syncConfig);
+      syncRuntimeStatus = 'local';
+      updateSyncStatusUI();
+      showToast('Ingresá la URL del Worker de Cloudflare en Configuración avanzada');
+      $('sync-advanced-details').open = true;
+      return;
+    }
+
+    S.saveSyncConfig(syncConfig);
+    syncInFlight = true;
+    syncRuntimeStatus = 'syncing';
+    updateSyncStatusUI();
+
+    try {
+      const resp = await fetch(apiUrl, {
+        method: 'GET',
+        headers: { 'X-Sync-Key': key }
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+
+      lastPullAt = Date.now();
+      if (!body.exists || !body.data) {
+        syncInFlight = false;
+        const ok = await pushToCloud(false);
+        if (ok) showToast('Nube conectada y datos subidos');
+      } else if (!wasSameKey && S.hasAnyUserData(state)) {
+        const merged = S.mergeStates(state, body.data);
+        suppressSyncPush = true;
+        state = merged;
+        S.saveState(state);
+        suppressSyncPush = false;
+        renderAll();
+        syncConfig.lastVersion = Number(body.version || 0);
+        syncInFlight = false;
+        const ok = await pushToCloud(false);
+        if (ok) showToast('Datos combinados y sincronizados con la nube');
+      } else {
+        applyRemoteState(body.data, body.version, body.updatedAt);
+        syncRuntimeStatus = 'synced';
+        updateSyncStatusUI();
+        showToast('Nube conectada y datos descargados');
+      }
+    } catch (err) {
+      syncRuntimeStatus = 'error';
+      updateSyncStatusUI();
+      showToast(`Error al conectar: ${err.message}`);
+    } finally {
+      syncInFlight = false;
+    }
+  }
+
+  async function syncNowManual() {
+    const ok = await pullFromCloud(false);
+    if (ok) showToast('Sincronización completada');
+  }
+
+  function disconnectCloudSync() {
+    clearTimeout(syncTimer);
+    syncConfig = { enabled: false, syncKey: '', apiBase: syncConfig.apiBase || '', lastVersion: 0, lastSyncedAt: null };
+    S.saveSyncConfig(syncConfig);
+    syncRuntimeStatus = 'local';
+    updateSyncStatusUI();
+    showToast('Sincronización en la nube desconectada (tus datos locales siguen guardados)');
+  }
+
+  async function copyMobileSyncLink() {
+    if (!syncConfig.syncKey) return;
+    const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const preferredOrigin =
+      isLocalHost && (syncConfig.apiBase || S.DEFAULT_CLOUD_API_BASE)
+        ? (syncConfig.apiBase || S.DEFAULT_CLOUD_API_BASE).replace(/\/+$/, '')
+        : `${window.location.origin}${window.location.pathname}`;
+    const url = `${preferredOrigin}${preferredOrigin.endsWith('/') ? '' : isLocalHost ? '/' : ''}#sync=${encodeURIComponent(
+      syncConfig.syncKey
+    )}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Link copiado. Abrilo en tu celular para sincronizar al instante');
+    } catch {
+      window.prompt('Copiá este enlace para abrir en tu celular:', url);
+    }
+  }
+
+  function consumeHashSyncKey() {
+    const hash = window.location.hash || '';
+    const match = hash.match(/sync=([^&]+)/);
+    if (!match) return null;
+    const key = decodeURIComponent(match[1] || '').trim();
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    return key.length >= 8 ? key : null;
   }
 
   function init() {
@@ -1734,9 +2100,19 @@
     $('fijo-due').value = today;
     $('q-fijo-due').value = today;
 
-    applyTheme(state.theme);
+    applyTheme(state.theme, true);
     bindEvents();
     renderAll();
+
+    const hashKey = consumeHashSyncKey();
+    if (hashKey) {
+      connectAndSyncCloud(hashKey, syncConfig.apiBase);
+    } else {
+      updateSyncStatusUI();
+      if (syncConfig.enabled) {
+        pullFromCloud(true);
+      }
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
